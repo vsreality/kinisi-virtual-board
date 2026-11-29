@@ -53,7 +53,7 @@ def main():
         allowed = {WINDOWS_PAIR, WINDOWS_DIAGNOSTIC}
         required = LINUX_PTY
     # Release inventory floors guard against silently losing tests during discovery.
-    common = run(ROOT / "tests", 220, allowed, required)
+    common = run(ROOT / "tests", 224, allowed, required)
     comparator = run(ROOT / "tools" / "fusion_comparison", 18)
     return 0 if common and comparator else 1
 

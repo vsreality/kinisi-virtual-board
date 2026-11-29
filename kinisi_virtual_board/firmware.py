@@ -111,6 +111,8 @@ class FirmwareBoard:
             "fram_reads": (ct.c_uint32, ()), "fram_writes": (ct.c_uint32, ()),
         }
         self.has_drv8870 = hasattr(self._lib, "sim_pad")
+        if hasattr(self._lib, "sim_gpio_output_latch"):
+            signatures["gpio_output_latch"] = (ct.c_uint32, (ct.c_uint,))
         if self.has_drv8870:
             signatures.update({
                 "usb_busy": (None, (ct.c_int,)),
@@ -256,6 +258,16 @@ class FirmwareBoard:
         with self._lock:
             self._check_drv8870()
             return bool(self._lib.sim_motor_pad_touched(ord(bank) - ord("A"), bit))
+
+    def gpio_output_latch(self, bank):
+        """Read the native GPIO bank output register on the Nano J101 model."""
+        if bank not in ("A", "B", "C", "D", "E"):
+            raise ValueError("Expected GPIO bank A..E")
+        with self._lock:
+            self._check_open()
+            if not hasattr(self._lib, "sim_gpio_output_latch"):
+                raise ValueError("Selected firmware has no native J101 GPIO model")
+            return self._lib.sim_gpio_output_latch(ord(bank) - ord("A"))
 
     def pad_alternate_function(self, bank, bit):
         """Alternate function selected by HAL_GPIO_Init, or -1 in GPIO mode."""

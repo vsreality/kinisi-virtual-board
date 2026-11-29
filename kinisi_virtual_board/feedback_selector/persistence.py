@@ -183,7 +183,7 @@ def persistence(s):
 
 
 def unsupported(s):
-    """v0.3 and Nano reject selector/storage without touching the supplied image."""
+    """Both boards reject IMU tracking and protect the foreign Mini image."""
     original = s.board.fram_image
     assert _sha(original) == PRESET_SHA
     calls = [("GET_FEEDBACK_SOURCE_STATUS", {}),
@@ -194,14 +194,19 @@ def unsupported(s):
              ("SET_FEEDBACK_SOURCE", {"source": 2}),
              ("SET_FEEDBACK_FUSION_MOUNT", {"mounting_yaw_rad": 0.}),
              ("GET_FEEDBACK_FUSION_MOUNT", {}),
-             ("GET_CONFIGURATION_FIELD", {"field": 0}),
-             ("SAVE_CONFIGURATION", {}),
              ("GET_FUSION_CONFIGURATION", {}),
              ("GET_IMU_TRACKING_STATUS", {})]
+    nano_storage = s.revision == "0.3.1" and s.schema.version >= (2, 27, 0)
+    if nano_storage:
+        assert s.ask("GET_CONFIGURATION_FIELD", field=0)["value"] == 0
+        assert s.board.fram_transactions[0] > 0
+    else:
+        calls.extend([("GET_CONFIGURATION_FIELD", {"field": 0}), ("SAVE_CONFIGURATION", {})])
     for command, values in calls:
         s.error(command, "SENSOR_NOT_AVAILABLE", **values)
     s.board.advance(.1)
-    assert s.board.fram_transactions == (0, 0)
+    reads, writes = s.board.fram_transactions
+    assert writes == 0 and (nano_storage or reads == 0)
     assert s.board.fram_image == original and not any(s.board.motor_pwm)
-    s.mark("unsupported_without_storage_or_motion", fixture_sha256=PRESET_SHA,
+    s.mark("unsupported_selector_preserves_image", fixture_sha256=PRESET_SHA,
            rejected_commands=len(calls), fram_transactions=s.board.fram_transactions)

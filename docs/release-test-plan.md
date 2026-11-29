@@ -204,6 +204,20 @@ and motion-control feedback require separate evidence.
 
 ## Prepare the run
 
+For Nano configuration persistence (protocol 2.27), set `KINISI_FIRMWARE` to the
+candidate checkout and run from the simulator directory:
+
+```sh
+python -m unittest discover -s tests -p test_nano_fram.py -v
+```
+
+Expect four passing tests. Nano retains model 1, revision 0.3.1. Save a running
+mecanum setup over USB and J102 independently, cold-boot with the saved image
+and verify applied geometry, directions, encoder scales, PWM frequency and
+zero motor output. Check the unreachable-device error, torn-write recovery,
+ten J101 output register bits, and unsupported storage on v0.3.0. This
+exercise uses virtual peripherals and deterministic time.
+
 1. Record the release ID and included stories, date, host, toolchain versions, board profiles, protocol version, and revisions of firmware, virtual board, JavaScript/web client, Python and Arduino. Capture working-tree status for each. Keep a patch or equivalent source snapshot if testing uncommitted work.
 2. Place those five checkouts alongside one another. Install their documented test dependencies. For Windows native builds use Python 3.10+, host GCC, MSVC and the Windows SDK. Set `KINISI_MSVC` to the installed MSVC version directory if using Visual Studio Build Tools. Build the embedded firmware with PlatformIO separately.
 3. Start each independent case with fresh simulated storage. Retain the same simulated FRAM contents across cold boots *within* a persistence case. Record seed, simulated elapsed time, fixtures and fault injection points when used. Use only virtual endpoints for this run.

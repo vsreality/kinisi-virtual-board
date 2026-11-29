@@ -437,7 +437,8 @@ class BoardTests(unittest.TestCase):
                                       "GET_FEEDBACK_SOURCE_STATUS", "GET_FEEDBACK_SOURCE_VECTOR",
                                       "SET_FEEDBACK_FUSION_MOUNT", "GET_FEEDBACK_FUSION_MOUNT",
                                       "GET_FEEDBACK_SOURCE_HEALTH", "GET_FEEDBACK_IMU_CHANNELS",
-                                      "SET_IMU_MOUNT", "GET_IMU_MOUNT", "SET_BOARD_MOUNT", "GET_BOARD_MOUNT")
+                                      "SET_IMU_MOUNT", "GET_IMU_MOUNT", "SET_BOARD_MOUNT", "GET_BOARD_MOUNT",
+                                      "INITIALIZE_MECANUM_PLATFORM_ORIENTED", "INITIALIZE_OMNI_PLATFORM_ORIENTED")
                      if name in self.board.schema.commands]
         self.assertEqual(self.board.unsupported_commands, sorted(expected))
 

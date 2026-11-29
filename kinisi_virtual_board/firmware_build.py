@@ -113,6 +113,17 @@ def build_firmware(schema, firmware=DEFAULT_FIRMWARE, revision="0.4.0", compiler
     if dual_pwm:
         header += "#define SIM_DUAL_TRANSPORT 1\n"
         sources += ("lib/utils/src/message_queue.c",)
+    # Each firmware peripheral uses its own host HAL declarations.
+    adapters = {}
+    if dual_pwm:
+        adapters = {
+            "dual_transport": ("src/commands_manager.c", ("test/test_configuration/stubs", "lib/utils/src", "src")),
+            "i2c_hal": ("lib/hardware/hardware_i2c.c", ("test/test_i2c_transport/stubs", "lib/utils/src", "lib/hardware")),
+        }
+    if revision == "0.3.1" and profile.get("fram"):
+        header += "#define SIM_PRIVATE_FRAM_HAL 1\n"
+        adapters["nano_fram_hal"] = ("lib/hardware/hw_temperature.c", ("test/test_temperature/stubs", "lib/hardware"))
+        adapters["nano_gpio_hal"] = ("lib/hardware/hw_gpio.c", ("test/test_board_config/stubs", "lib/hardware"))
     if "SAVE_CONFIGURATION" in schema.commands:
         sources += CONFIGURATION_SOURCES
         header += "#define SIM_CONFIGURATION_STORAGE 1\n"
@@ -128,10 +139,9 @@ def build_firmware(schema, firmware=DEFAULT_FIRMWARE, revision="0.4.0", compiler
         for path in sorted((firmware / directory).rglob("*")):
             if path.suffix in (".h", ".py", ".jinja", ".j2"):
                 inputs[str(path.relative_to(firmware)).replace("\\", "/")] = path.read_bytes()
-    if dual_pwm:
-        for name in ("src/commands_manager.c", "lib/hardware/hardware_i2c.c"):
-            inputs[name] = (firmware / name).read_bytes()
-        for directory in ("test/test_configuration/stubs", "test/test_i2c_transport/stubs", "lib/utils/src"):
+    for name, directories in adapters.values():
+        inputs[name] = (firmware / name).read_bytes()
+        for directory in directories:
             for path in sorted((firmware / directory).glob("*.h")):
                 inputs[path.relative_to(firmware).as_posix()] = path.read_bytes()
     for path in sorted(SUPPORT.iterdir()):
@@ -156,8 +166,7 @@ def build_firmware(schema, firmware=DEFAULT_FIRMWARE, revision="0.4.0", compiler
     manifest["unsupported_commands"] = sorted(c["command"] for c in schema.document["commands"]
         if c["direction"] == "client_to_controller" and c["command"] not in dispatch)
     manifest["build_define"] = profile["board"]["build_define"]
-    if dual_pwm:
-        manifest["sources"] += ["src/commands_manager.c", "lib/hardware/hardware_i2c.c"]
+    manifest["sources"] += [name for name, _ in adapters.values()]
     if not library.is_file():
         with tempfile.TemporaryDirectory(prefix="build-", dir=cache) as folder:
             stage = Path(folder)
@@ -187,22 +196,17 @@ def build_firmware(schema, firmware=DEFAULT_FIRMWARE, revision="0.4.0", compiler
                 command.append(str(SUPPORT / "motor_hal.c"))
             command += [str(SUPPORT / "runtime.c"), "-lm", "-o", str(output)]
             environment = dict(os.environ, PATH=str(Path(compiler).parent) + os.pathsep + os.environ.get("PATH", ""))
-            if dual_pwm:
-                # Each peripheral uses its own firmware host HAL declarations.
-                for shim, directories in (
-                    ("dual_transport", ("test/test_configuration/stubs", "lib/utils/src", "src")),
-                    ("i2c_hal", ("test/test_i2c_transport/stubs", "lib/utils/src", "lib/hardware")),
-                ):
-                    obj = stage / (shim + ".o")
-                    extra_flags = []
-                    if shim == "i2c_hal":
-                        extra_flags.append("-Wno-error=pointer-sign")  # Firmware queue accepts char * for wire bytes.
-                    step = [compiler, *["-I" + str(firmware / d) for d in directories], *flags, *extra_flags,
-                            "-c", str(SUPPORT / (shim + ".c")), "-o", str(obj)]
-                    compiled = subprocess.run(step, capture_output=True, text=True, env=environment)
-                    if compiled.returncode:
-                        raise RuntimeError(f"Native {shim} compilation failed:\n{compiled.stderr}")
-                    command.append(str(obj))
+            for shim, (_, directories) in adapters.items():
+                obj = stage / (shim + ".o")
+                extra_flags = []
+                if shim == "i2c_hal":
+                    extra_flags.append("-Wno-error=pointer-sign")  # Firmware queue accepts char * for wire bytes.
+                step = [compiler, *["-I" + str(firmware / d) for d in directories], *flags, *extra_flags,
+                        "-c", str(SUPPORT / (shim + ".c")), "-o", str(obj)]
+                compiled = subprocess.run(step, capture_output=True, text=True, env=environment)
+                if compiled.returncode:
+                    raise RuntimeError(f"Native {shim} compilation failed:\n{compiled.stderr}")
+                command.append(str(obj))
             result = subprocess.run(command, capture_output=True, text=True, env=environment)
             if result.returncode:
                 raise RuntimeError(f"Native firmware compilation failed (exit {result.returncode}):\n{result.stdout}{result.stderr}")

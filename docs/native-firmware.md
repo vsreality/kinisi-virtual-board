@@ -240,6 +240,22 @@ The injection applies during initialization as well as wake.
 
 ## DRV8870 sleep on original v0.3 and Nano
 
+### Nano 1.0 configuration storage
+
+Use the normal `--revision 0.3.1` with firmware protocol 2.27 or later. The
+production driver accesses the emulated 8 KiB U603 at 7-bit address 0x50 on
+private I²C1 (PB8/PB9). J102 operates independently as a public I²C2 slave
+at address 8 (PB10/PB11). USB uses its own command queue. Nano GPIO commands
+run the production J101 driver against simulated STM32 registers.
+
+To exercise a cold boot, pass `board.fram_image` to a new `FirmwareBoard`
+instance. Use `fram_read_failure=True` for an unreachable device during
+startup and `set_fram_fault(write_after_bytes=18)` for an interrupted write.
+The tests use the existing firmware commands to read back setup and PWM
+and check the stopped outputs after restart. [Release test plan](release-test-plan.md)
+
+### Motor and transport tests
+
 With protocol 2.17 firmware, select `--revision 0.3.0` for the original board or
 `--revision 0.3.1` for Nano. Both execute the firmware motor driver. The 0.3.0
 build uses PA9/TIM1_CH2 for M3 IN2. Nano uses PA10/TIM1_CH3 and reserves PA9

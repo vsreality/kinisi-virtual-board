@@ -162,18 +162,24 @@ class ConfigurationTests(unittest.TestCase):
         board.advance(.2)
         self.assertEqual(board.motor_pwm, (0.,) * 4)
 
-    def test_legacy_image_on_unsupported_boards(self):
+    def test_mini_image_on_non_imu_boards(self):
         image = (LEGACY_IMAGES / "mecanum.fram").read_bytes()
         for revision in ("0.3.0", "0.3.1"):
             with self.subTest(revision=revision):
                 board, session = self.board(revision=revision, fram_image=image)
-                session.error("GET_CONFIGURATION_FIELD", "SENSOR_NOT_AVAILABLE", field=0)
-                session.error("SAVE_CONFIGURATION", "SENSOR_NOT_AVAILABLE")
+                if revision == "0.3.1" and board.schema.version >= (2, 27, 0):
+                    self.assertEqual(session.field(0), 0)  # Ignore the other board's record.
+                    reads, writes = board.fram_transactions
+                    self.assertGreater(reads, 0)
+                    self.assertEqual(writes, 0)
+                else:
+                    session.error("GET_CONFIGURATION_FIELD", "SENSOR_NOT_AVAILABLE", field=0)
+                    session.error("SAVE_CONFIGURATION", "SENSOR_NOT_AVAILABLE")
+                    self.assertEqual(board.fram_transactions, (0, 0))
                 if board.schema.version >= (2, 19, 0):
                     session.error("GET_FUSION_CONFIGURATION", "SENSOR_NOT_AVAILABLE")
                 if board.schema.version >= (2, 20, 0):
                     session.error("GET_IMU_TRACKING_STATUS", "SENSOR_NOT_AVAILABLE")
-                self.assertEqual(board.fram_transactions, (0, 0))
                 self.assertEqual(board.fram_image, image)
                 self.assertEqual(board.motor_pwm, (0.,) * 4)
 

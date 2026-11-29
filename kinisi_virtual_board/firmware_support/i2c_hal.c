@@ -12,11 +12,25 @@
 
 static uint8_t *rx_target, *tx_source;
 static size_t rx_remaining, tx_length;
-void sim_i2c_gpio_init(void *port, GPIO_InitTypeDef *config) {}
+static uint32_t j102_af_pins;
+static bool j102_listening;
+void sim_i2c_gpio_init(void *port, GPIO_InitTypeDef *config) {
+    if (port == GPIOB) {
+        j102_af_pins &= ~config->Pin;
+        if (config->Mode == GPIO_MODE_AF_OD && config->Alternate == GPIO_AF4_I2C2)
+            j102_af_pins |= config->Pin;
+    }
+}
 void HAL_NVIC_SetPriority(IRQn_Type irq, uint32_t priority, uint32_t subpriority) {}
 void HAL_NVIC_EnableIRQ(IRQn_Type irq) {}
-HAL_StatusTypeDef HAL_I2C_Init(I2C_HandleTypeDef *handle) { return HAL_OK; }
-HAL_StatusTypeDef HAL_I2C_EnableListen_IT(I2C_HandleTypeDef *handle) { return HAL_OK; }
+HAL_StatusTypeDef HAL_I2C_Init(I2C_HandleTypeDef *handle) {
+    const uint32_t pins = GPIO_PIN_10 | GPIO_PIN_11;
+    return handle->Instance == I2C2 && (j102_af_pins & pins) == pins ? HAL_OK : HAL_ERROR;
+}
+HAL_StatusTypeDef HAL_I2C_EnableListen_IT(I2C_HandleTypeDef *handle) {
+    j102_listening = handle == &hi2c2 && handle->Init.OwnAddress1 == (8u << 1);
+    return j102_listening ? HAL_OK : HAL_ERROR;
+}
 void HAL_I2C_EV_IRQHandler(I2C_HandleTypeDef *handle) {}
 void HAL_I2C_ER_IRQHandler(I2C_HandleTypeDef *handle) { HAL_I2C_ErrorCallback(handle); }
 HAL_StatusTypeDef HAL_I2C_Slave_Seq_Receive_IT(I2C_HandleTypeDef *handle,
@@ -32,6 +46,7 @@ HAL_StatusTypeDef HAL_I2C_Slave_Seq_Transmit_IT(I2C_HandleTypeDef *handle,
     return HAL_OK;
 }
 API int sim_i2c_write(const uint8_t *data, size_t length, int start) {
+    if (!j102_listening) return 0;
     // Validate the entire write before consuming bytes so a failed call is retryable.
     bool size_phase = start || (rx_target && receive_state == AWAITING_SIZE);
     if (!start && !rx_target) return 0;
@@ -54,6 +69,7 @@ API int sim_i2c_write(const uint8_t *data, size_t length, int start) {
     return 1;
 }
 API void sim_i2c_begin_read(void) {
+    if (!j102_listening) return;
     rx_target = NULL;
     rx_remaining = 0;
     HAL_I2C_AddrCallback(&hi2c2, I2C_DIRECTION_RECEIVE, 8);

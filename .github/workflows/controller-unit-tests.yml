@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: szolotykh/kinisi-motor-controller-firmware
-          ref: 13abe3acce4424f6d39481903e46d90249f171c8 # protocol 2.24
+          ref: 973d1477bfe9e008547062e7bce8d29cc0bb9a5d # protocol 2.27, Nano FRAM
           path: kinisi-motor-controller-firmware
           persist-credentials: false
       - name: Check out compatible Python SDK

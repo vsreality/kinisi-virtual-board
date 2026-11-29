@@ -15,6 +15,7 @@
 static uint64_t next_health_poll;
 #endif
 #include "hw_clock.h"
+#include "fram_device.h"
 #include "hw_gpio.h"
 #include "hw_temperature.h"
 #include "hw_imu.h"
@@ -123,13 +124,13 @@ static uint8_t fram[FRAM_BYTES];
 static bool fram_loaded, fram_read_failure;
 static int64_t fram_write_remaining = -1;
 static uint32_t fram_reads, fram_writes;
-bool hw_fram_read(uint16_t address, void *data, uint16_t length) {
+bool sim_fram_device_read(uint16_t address, void *data, uint16_t length) {
     ++fram_reads;
     if (!data || (size_t)address + length > sizeof(fram) || fram_read_failure) return false;
     memcpy(data, fram + address, length);
     return true;
 }
-bool hw_fram_write(uint16_t address, const void *data, uint16_t length) {
+bool sim_fram_device_write(uint16_t address, const void *data, uint16_t length) {
     ++fram_writes;
     if (!data || (size_t)address + length > sizeof(fram)) return false;
     size_t written = length;
@@ -139,6 +140,14 @@ bool hw_fram_write(uint16_t address, const void *data, uint16_t length) {
     if (fram_write_remaining >= 0) fram_write_remaining -= (int64_t)written;
     return written == length;
 }
+#ifndef SIM_PRIVATE_FRAM_HAL
+bool hw_fram_read(uint16_t address, void *data, uint16_t length) {
+    return sim_fram_device_read(address, data, length);
+}
+bool hw_fram_write(uint16_t address, const void *data, uint16_t length) {
+    return sim_fram_device_write(address, data, length);
+}
+#endif
 API int sim_fram_load(const uint8_t *data, size_t length) {
     if (!data || length != sizeof(fram)) return 0;
     memcpy(fram, data, length); fram_loaded = true; return 1;
@@ -261,6 +270,7 @@ const hw_encoder_interface_t *get_encoder_interface(void) {
     static const hw_encoder_interface_t value = {encoder_init, encoder_count, encoder_direction, encoder_initialized, encoder_resolution};
     return &value;
 }
+#ifndef SIM_PRIVATE_FRAM_HAL
 static void pin_init(gpio_pin_t i, uint8_t mode) { if (i < NUMBER_GPIO_PINS) pins[i] = mode == GPIO_MODE_INPUT_PULLUP; }
 static uint8_t pin_get(gpio_pin_t i) { return i < NUMBER_GPIO_PINS ? pins[i] : 0; }
 static void pin_set(gpio_pin_t i, uint8_t value) { if (i < NUMBER_GPIO_PINS) pins[i] = value; }
@@ -272,9 +282,11 @@ const gpio_interface_t *get_gpio_interface(void) {
     static const gpio_interface_t value = {pin_init, pin_get, pin_set, pin_toggle, led_init, led_set, led_toggle};
     return &value;
 }
+#endif
 static uint64_t temperature_reads, imu_reads;
 API uint64_t sim_temperature_reads(void) { return temperature_reads; }
 API uint64_t sim_imu_reads(void) { return imu_reads; }
+#ifndef SIM_PRIVATE_FRAM_HAL
 hw_temperature_status_t hw_temperature_read(uint8_t i, double *value) {
     ++temperature_reads;
 #if NUMBER_TEMPERATURE_SENSORS == 0
@@ -286,6 +298,7 @@ hw_temperature_status_t hw_temperature_read(uint8_t i, double *value) {
     *value = temperature; return HW_TEMPERATURE_OK;
 #endif
 }
+#endif
 static hw_imu_status_t imu_read_status(uint8_t i) {
     ++imu_reads;
 #if NUMBER_IMU_SENSORS == 0
