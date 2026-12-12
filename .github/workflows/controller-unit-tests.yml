@@ -12,7 +12,7 @@ jobs:
   native:
     name: Controller unit tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: simulator
@@ -21,6 +21,9 @@ jobs:
       KINISI_COMMANDS: ${{ github.workspace }}/kinisi-motor-controller-firmware/commands.json
       KINISI_NATIVE_BINARY: ${{ github.workspace }}/simulator/build/native-linux/kinisi-sim
       KINISI_REQUIRE_NATIVE: '1'
+      KINISI_REQUIRE_SDKS: '1'
+      KINISI_PYSDK: ${{ github.workspace }}/pykinisi
+      KINISI_JSSDK: ${{ github.workspace }}/jskinisi
     steps:
       - name: Check out simulator
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -31,8 +34,22 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: szolotykh/kinisi-motor-controller-firmware
-          ref: 552c8b360bbcd86df13ecb02c406102dc7760177 # protocol 2.13
+          ref: 973d1477bfe9e008547062e7bce8d29cc0bb9a5d # protocol 2.27, Nano FRAM
           path: kinisi-motor-controller-firmware
+          persist-credentials: false
+      - name: Check out compatible Python SDK
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: szolotykh/pykinisi
+          ref: 2d8fe70a3d532875bbe0e539e1ee7c61c7669a37
+          path: pykinisi
+          persist-credentials: false
+      - name: Check out compatible JavaScript SDK
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: vsreality/jskinisi
+          ref: 92a8b3d3a7006311f696f115e56f0af245c5807e
+          path: jskinisi
           persist-credentials: false
       - name: Install the PTY test dependency
         run: |
@@ -41,5 +58,5 @@ jobs:
           echo "$RUNNER_TEMP/kinisi-venv/bin" >> "$GITHUB_PATH"
       - name: Build native firmware and simulator and run C++ unit tests
         run: python tools/build_native.py --firmware "$KINISI_FIRMWARE" --out build/native-linux
-      - name: Run protocol, firmware, endpoint and standalone tests
+      - name: Run simulator, SDK, PTY and comparator tests
         run: python tests/run_premerge.py
